@@ -14,9 +14,12 @@ La ville de Seattle vise la neutralité carbone en 2050. À partir des relevés 
 ```
 .
 ├── data/
-│   └── raw/                       # Données brutes (2016 Building Energy Benchmarking)
+│   ├── raw/                       # Données brutes (2016 Building Energy Benchmarking)
+│   └── processed/                 # Données nettoyées, générées par le notebook 01 (non versionné)
 ├── notebooks/
-│   └── 00_description_variables.ipynb   # Résumé des variables (fourni)
+│   ├── 00_description_variables.ipynb   # Résumé des variables (fourni)
+│   ├── 01_eda_gauthier.ipynb            # Nettoyage + analyse exploratoire → seattle_clean.csv
+│   └── 02_modelisation.ipynb            # Modélisation, optimisation, ENERGY STAR Score
 ├── slides/                        # Support de la présentation orale
 ├── pyproject.toml                 # Dépendances (gérées avec uv)
 ├── uv.lock                        # Versions exactes verrouillées
@@ -33,6 +36,15 @@ La ville de Seattle vise la neutralité carbone en 2050. À partir des relevés 
 - Optimisation des hyperparamètres du modèle retenu (gain mesuré vs modèle par défaut)
 - Évaluation de l'apport de l'ENERGY STAR Score
 
+## Résultats principaux
+
+- **Données** : 3376 bâtiments → 1622 bâtiments non résidentiels après nettoyage ; 46 colonnes → 16 variables explicatives (sélection guidée par l'EDA : constantes, identifiants, redondances et fuites de données retirées).
+- **Réduction de dimension** : une ACP (29 composantes pour 95 % de variance) a été testée mais dégrade tous les modèles → non retenue.
+- **Modèles comparés** (validation croisée 5 plis) : Dummy, Régression linéaire, Ridge, SVR, Random Forest, XGBoost. Les modèles d'arbres sur-apprennent avec leurs paramètres par défaut.
+- **Optimisation** (`RandomizedSearchCV` sur XGBoost) : +0,05 de R² en validation, écart train/validation divisé par 3.
+- **Jeu de test** (XGBoost optimisé, cibles en log) : R² = 0,71 (énergie) et 0,65 (émissions). Ridge obtient des performances équivalentes.
+- **ENERGY STAR Score** : améliore nettement les prédictions (R² test émissions 0,67 → 0,76), mais il est calculé à partir de la consommation mesurée → indisponible pour un bâtiment jamais mesuré, donc non recommandé pour l'objectif du projet.
+
 ## Installation et exécution
 
 Le projet utilise [uv](https://docs.astral.sh/uv/) pour gérer Python et les dépendances.
@@ -45,6 +57,19 @@ git clone https://github.com/gvannesson/brief-seattle.git
 cd brief-seattle
 uv sync                      # crée .venv et installe les versions exactes de uv.lock
 uv run jupyter notebook
+```
+
+**Ordre d'exécution** (obligatoire) :
+
+1. `notebooks/01_eda_gauthier.ipynb` : nettoie les données et crée `data/processed/seattle_clean.csv` (ce fichier n'est pas versionné) ;
+2. `notebooks/02_modelisation.ipynb` : lit ce fichier et entraîne les modèles (≈ 2 minutes).
+
+En ligne de commande :
+
+```bash
+cd notebooks
+uv run jupyter nbconvert --to notebook --execute --inplace 01_eda_gauthier.ipynb
+uv run jupyter nbconvert --to notebook --execute --inplace 02_modelisation.ipynb
 ```
 
 Avec VS Code, sélectionner le kernel `.venv` du projet après `uv sync`.
