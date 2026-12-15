@@ -1,0 +1,161 @@
+NOTES DE L'ORATEUR - Brief Seattle, Groupe 1
+Durée cible : environ 13 minutes (oral de 15 minutes maximum)
+
+=== Slide 1 - Titre (15 s) ===
+- Se présenter : Groupe 1, Antonio, Vinuisaa, Gauthier
+- Sujet : prédire la consommation d'énergie et les émissions de CO2 des bâtiments non résidentiels de Seattle
+- Données : relevés de 2016 de la ville
+- Transition : "D'abord, pourquoi ce projet ?"
+
+=== Slide 2 - Pourquoi prédire plutôt que mesurer ? (45 s) ===
+- Seattle vise la neutralité carbone en 2050
+- Mesurer la consommation de chaque bâtiment coûte cher et prend du temps
+- Idée : estimer la consommation à partir de ce qu'on sait déjà sur un bâtiment (surface, type, année, quartier...)
+- 3 objectifs :
+  - prédire la consommation d'énergie (SiteEnergyUse)
+  - prédire les émissions de CO2 (TotalGHGEmissions)
+  - dire si l'ENERGY STAR Score aide à prédire
+- Transition : "Avant de modéliser, il a fallu nettoyer les données."
+
+=== Slide 3 - Nettoyage (1 min 15) ===
+- Au départ : 3 376 bâtiments
+- Filtre principal : on garde seulement les bâtiments non résidentiels, soit 1 668
+- On retire les relevés que la ville a marqués non conformes ou aberrants, il en reste 1 632
+- On retire 3 bâtiments dont la consommation ou les émissions sont nulles ou négatives (impossible)
+- 7 corrections au cas par cas, chacune vérifiée :
+  - le campus UW : 111 bâtiments regroupés en une seule ligne
+  - 2 bâtiments où électricité + gaz + vapeur dépassent le total
+  - Plant 2
+  - 3 erreurs de surface
+- Valeurs manquantes (à droite), chaque choix a une raison :
+  - 2e ou 3e usage absent : le bâtiment n'en a pas, donc "None" et 0
+  - 0 ou 99 étages : impossible, on remplace par la médiane du type
+  - 0 bâtiment déclaré alors qu'il y a une surface : on met 1
+  - ENERGY STAR Score manquant : on n'invente rien, on le traite à part
+- Transition : "On a aussi transformé les variables, et voici pourquoi."
+
+=== Slide 4 - Pourquoi passer en log ? (1 min 15) ===
+- Graphique de gauche, données brutes : presque tous les bâtiments sont tassés à gauche, quelques géants très loin à droite
+- L'asymétrie vaut 9 (0 = symétrique)
+- Graphique de droite, après le log : asymétrie de 0,35, la forme est presque symétrique
+- 3 raisons de passer en log :
+  1. sinon, les quelques très gros bâtiments dominent l'apprentissage et les erreurs
+  2. 2 fois plus de surface donne environ 2 fois plus d'énergie : c'est multiplicatif, et en log ça devient une droite
+  3. en log, on mesure des erreurs relatives (en %), plus justes entre un petit entrepôt et un hôpital
+- Précision : on ne cherche pas une loi normale parfaite, juste une distribution sans queue qui écrase tout
+- Technique : log sur les cibles, log1p = log(1 + x) sur les variables, pour accepter les zéros
+- Transition : "Une fois en log, l'exploration nous a appris 3 choses."
+
+=== Slide 5 - Ce que l'exploration nous apprend (1 min 15) ===
+- Nuage de points : surface et consommation forment presque une droite en log/log
+- 3 enseignements :
+  - la surface est le facteur n°1 (Spearman ρ = 0,73)
+  - le gaz : à surface égale, les bâtiments chauffés au gaz émettent 4 fois plus de CO2 par pied²
+  - le type de bâtiment : l'intensité varie d'un facteur 17, de 16 kBtu/pi² pour un garde-meubles à 280 pour un laboratoire
+- Tests utilisés : Spearman, Kruskal-Wallis, χ² et V de Cramér
+- Avec 1 600 bâtiments, presque tout est "significatif" : on a regardé la taille d'effet (ε², V de Cramér), pas seulement la p-value
+- Transition : "Ensuite, réduire le nombre de dimensions. D'abord, rappel sur l'ACP."
+
+=== Slide 6 - L'ACP, comment ça marche ? (1 min 15) ===
+- Réduire les dimensions = avoir moins de colonnes
+- 2 façons :
+  - sélection : on garde certaines colonnes d'origine
+  - ACP : on fabrique de nouvelles colonnes
+- Image : photographier un objet en 3D sous l'angle qui montre le plus de détails
+- Schéma : la composante 1 suit la direction où les points s'étalent le plus ; la composante 2 est perpendiculaire et capte le reste
+- 3 étapes :
+  1. combiner : chaque composante est un mélange des variables
+  2. classer : selon la quantité d'information (variance) qu'elles résument
+  3. couper : on garde les premières jusqu'à 95 %
+- 2 limites :
+  - l'ACP cherche ce qui varie, pas ce qui prédit la cible
+  - les composantes ne sont plus interprétables
+- Transition : "Alors, qu'est-ce qu'on a fait concrètement ?"
+
+=== Slide 7 - Notre réduction : une sélection guidée par l'EDA (1 min 15) ===
+- Notre vraie réduction : la sélection de variables, de 46 colonnes à 16 variables
+- On a retiré 27 colonnes pendant l'EDA :
+  - constantes (ville, année...) et identifiants (nom, adresse)
+  - redondances
+  - fuites de données : colonnes calculées à partir de la consommation mesurée (EUI, électricité, gaz consommé...)
+- On a ajouté 2 indicateurs : utilise du gaz / de la vapeur (0 ou 1)
+- 2 autres retirées car redondantes : surface de l'usage principal (ρ = 0,93 avec la surface) et usage principal (V = 0,90 avec le type)
+- Le one-hot fait passer à 66 colonnes
+- ACP testée (courbe) : 29 composantes gardent 95 % de la variance
+- Mais elle dégrade tous les modèles : par exemple Ridge passe de 0,746 à 0,680
+- Elle dilue des variables qui varient peu mais prédisent beaucoup, comme le gaz (0 ou 1), donc on ne la retient pas
+- Transition : "Voici comment on a entraîné les modèles."
+
+=== Slide 8 - Méthode (45 s) ===
+- Tout passe dans un Pipeline scikit-learn :
+  - log1p et standardisation pour les numériques
+  - one-hot pour les catégorielles (modalités rares regroupées)
+- Découpage :
+  - 20 % mis de côté pour le test (325 bâtiments), utilisé une seule fois à la fin
+  - 80 % pour l'entraînement, avec validation croisée en 5 plis
+- La préparation est apprise dans chaque pli, ce qui évite les fuites
+- random_state = 42 partout, pour des résultats reproductibles
+- Métriques de régression : R², RMSE, erreur relative médiane
+- Pas de F1-score : c'est une métrique de classification
+- Transition : "On a comparé 6 modèles."
+
+=== Slide 9 - 6 modèles comparés (1 min) ===
+- Dummy = prédire toujours la moyenne, notre référence : R² ≈ 0
+- Tous les vrais modèles sont entre 0,68 et 0,75
+- Surprise : par défaut, la régression linéaire et Ridge sont aussi bons que Random Forest et XGBoost
+  - c'est logique : en log, la relation est presque linéaire (slide 5)
+- Problème des arbres : R² de 0,96 à 1,00 sur l'entraînement, mais environ 0,70 en validation
+  - ils apprennent par cœur : c'est du sur-apprentissage
+- Transition : "On a donc optimisé XGBoost pour corriger ça."
+
+=== Slide 10 - XGBoost optimisé (1 min) ===
+- Recherche aléatoire (RandomizedSearchCV) : 60 combinaisons testées, chacune en validation croisée 5 plis
+- Gain mesuré par rapport au modèle par défaut : +0,05 de R² en validation sur les deux cibles
+- Surtout, l'écart entre entraînement et validation est divisé par 3 (0,29 → 0,09) : le modèle généralise mieux
+- Les réglages trouvés vont vers plus de simplicité :
+  - arbres peu profonds (2 ou 3 niveaux)
+  - apprentissage lent, beaucoup de petits arbres
+- Transition : "Résultats sur des bâtiments que le modèle n'a jamais vus."
+
+=== Slide 11 - Résultats sur le jeu de test (1 min 15) ===
+- XGBoost optimisé : R² de 0,71 pour la consommation, 0,65 pour les émissions
+- Erreur typique : 38 % (consommation), 49 % (émissions)
+- Le modèle explique environ 70 % des écarts de consommation entre bâtiments
+- À dire honnêtement : Ridge fait un peu mieux sur ce test (0,73)
+  - l'écart est du même ordre que la variation entre plis, les deux sont équivalents
+  - le modèle se choisit sur la validation croisée, pas sur le test
+- Importance des variables (on mélange une variable et on regarde la baisse du R²) :
+  - la surface domine
+  - le type compte
+  - pour les émissions, le gaz est presque aussi important que la surface, ce qu'on avait vu dans l'EDA
+- Transition : "Dernière question du brief : l'ENERGY STAR Score."
+
+=== Slide 12 - ENERGY STAR Score (1 min 15) ===
+- Même modèle, sur les 1 073 bâtiments qui ont un score, d'abord sans puis avec le score
+- Consommation : R² de 0,75 à 0,88, erreur de 34 % à 24 %
+- Émissions : R² de 0,67 à 0,76
+- Mais c'est un piège :
+  - le score est calculé à partir de la consommation réellement mesurée
+  - un bâtiment jamais mesuré n'a pas de score
+  - l'utiliser revient à donner une partie de la réponse au modèle (fuite de données)
+  - il manque de toute façon pour 34 % des bâtiments
+- Notre recommandation : ne pas l'utiliser pour prédire les bâtiments non mesurés
+- Transition : "Pour conclure."
+
+=== Slide 13 - Conclusion (1 min) ===
+- Avec seulement des données de structure, on explique environ 70 % de la variation : utile pour une première estimation
+- Les facteurs clés : surface, type de bâtiment, gaz
+- XGBoost optimisé et Ridge sont équivalents ; Ridge est plus simple et plus rapide
+- ENERGY STAR Score non recommandé
+- Limites :
+  - il manque ce qui détermine vraiment la consommation (occupation, horaires, équipements, isolation)
+  - une seule année de données
+- Pistes : variables métier, plusieurs années
+- "Merci, nous sommes prêts pour vos questions."
+
+=== Questions probables du jury ===
+- Pourquoi pas de F1-score ? C'est une métrique de classification ; ici on prédit un nombre (régression)
+- Pourquoi un R² "seulement" de 0,7 ? Il manque les informations clés (occupation, équipements) ; tous les modèles plafonnent au même niveau
+- Pourquoi garder XGBoost si Ridge est aussi bon ? Choix fait en validation croisée ; Ridge est une alternative tout à fait valable
+- Pourquoi Spearman et pas Pearson ? Spearman travaille sur les rangs, il est robuste aux valeurs extrêmes et aux relations non linéaires
+- Pourquoi Kruskal-Wallis et pas l'ANOVA ? Le test de Levene montre des variances différentes entre groupes, la condition de l'ANOVA n'est pas respectée
