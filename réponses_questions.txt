@@ -1,0 +1,112 @@
+Voici les 3 bâtiments, tels qu'ils apparaissent dans la cellule correspondante du notebook d'EDA :
+
+Bâtiment	Consommation (kBtu)	Émissions (t CO₂)	Explication
+IUC - Whole Foods Interbay (supermarché)	12,5 millions	0	Une grosse consommation mais 0 émission, et électricité et gaz à 0 : le relevé est incomplet
+Olympic Hills Elementary (école)	0	0	Aucune consommation pour une école en activité : les données manquent
+Bullitt Center (bureaux)	343 000	−0,8	Bâtiment écologique avec des panneaux solaires : il produit plus d'électricité qu'il n'en consomme (électricité −115 000 kBtu), d'où des émissions négatives
+
+
+
+
+Voici les 7 bâtiments retirés au cas par cas, dans l'ordre du notebook d'EDA :
+
+#	Bâtiment	Type	Problème	Décision
+1	University of Washington - Seattle Campus	Université	111 bâtiments regroupés en une seule ligne, 19 fois plus grand que le 2e plus grand	Retiré : ce n'est pas un bâtiment individuel
+2	Market Place I & II - 2003 Western Avenue	—	Électricité + gaz + vapeur > consommation totale	Retiré : relevé incohérent, physiquement impossible
+3	Buttnick City Loan	—	Même problème : la somme des énergies dépasse le total	Retiré : relevé incohérent
+4	Plant 2 Site	Déclaré « bureaux » (3 étages)	1er consommateur et 1er émetteur du jeu de données, intensité 14 fois la médiane des bureaux. Sa consommation de gaz est celle d'une activité industrielle	Retiré : activité que nos variables ne décrivent pas, donc impossible à prédire
+5	Ballard Center	Résidence seniors	Intensité énergétique extrême ; la surface bâtie ne colle pas avec la surface de l'usage principal	Retiré : erreur de saisie
+6	University Prep Academy	École	Même incohérence de surface	Retiré : erreur de saisie
+7	Park West Skilled Nursing	Classé « Hôpital » (c'est une maison de soins)	La surface de l'usage principal vaut 2 fois la surface totale	Retiré : erreur de saisie
+
+
+
+Au total, 8 variables sont passées en log : les 2 cibles et 6 variables explicatives.
+
+Les 2 cibles, avec log (elles sont toujours strictement positives) :
+
+SiteEnergyUse(kBtu) : l'asymétrie passe de 9,0 à 0,35 ;
+TotalGHGEmissions.
+Les modèles prédisent donc le log, et on repasse à l'échelle réelle avec exp à la fin.
+
+Les 6 variables explicatives, avec log1p = log(1 + x), parce que certaines contiennent des zéros et que log(0) n'existe pas :
+
+Variable	Asymétrie brute	Après log1p	Part de zéros
+NumberofBuildings	14,6	8,1	0 %
+ThirdLargestPropertyUseTypeGFA	11,7	1,6	80 %
+PropertyGFABuilding(s)	5,4	1,1	0 %
+PropertyGFAParking	5,2	1,5	80 %
+NumberofFloors	5,2	1,4	0 %
+SecondLargestPropertyUseTypeGFA	4,7	0,2	53 %
+
+
+
+
+Le principe commun à tous les tests
+Chaque test part d'une hypothèse de départ, l'hypothèse nulle H₀ : « il n'y a aucun lien ».
+
+La p-value est la probabilité d'observer nos données si H₀ était vraie.
+Si p < 0,05, nos données seraient très improbables sans lien, donc on rejette H₀ : le lien est significatif.
+Le piège : avec 1 622 bâtiments, presque tout devient significatif, même un lien minuscule. Dans vos résultats, même la longitude est « significative » (p = 0,035) alors que ρ = −0,05, ce qui est négligeable. C'est pourquoi on regarde toujours aussi la taille d'effet : la p-value dit s'il y a un lien, la taille d'effet dit s'il est fort.
+
+Quel test pour quel type de variables ?
+On compare…	Test	Taille d'effet
+numérique ↔ numérique	Spearman	ρ
+catégorie ↔ numérique	Kruskal-Wallis (avec Levene avant)	ε²
+catégorie ↔ catégorie	χ² (khi-deux)	V de Cramér
+1. Spearman : deux variables numériques
+Question : quand la surface augmente, la consommation augmente-t-elle ?
+
+Principe : on remplace chaque valeur par son rang (1er, 2e, 3e…), puis on regarde si les rangs montent ensemble. ρ va de −1 à +1.
+
+Pourquoi Spearman plutôt que Pearson :
+
+il est robuste aux valeurs extrêmes, puisqu'un bâtiment géant reste simplement « le 1er » ;
+il détecte toute relation croissante, pas seulement les droites.
+Vos résultats :
+
+Variable	ρ consommation	ρ émissions	Lecture
+Surface bâtie	0,73	0,58	lien fort, facteur n°1
+Nombre d'étages	0,46	0,31	lien moyen
+Parking, 2e usage, année	0,2 – 0,35	0,15 – 0,2	lien faible
+Latitude, longitude	≈ 0,05	≈ 0,05	négligeable, malgré p < 0,05
+2. Levene, puis Kruskal-Wallis : une catégorie et une variable numérique
+Question : la consommation est-elle différente selon le type de bâtiment ?
+
+Étape 1, Levene. Le test classique pour cette question est l'ANOVA, mais elle exige que les groupes aient des variances similaires (des dispersions comparables). Levene vérifie cette condition.
+
+Résultat : p = 7,6 × 10⁻²⁹, les variances sont très différentes. Un hôpital et un entrepôt n'ont pas du tout la même dispersion.
+Donc l'ANOVA n'est pas utilisable.
+Étape 2, Kruskal-Wallis, la version sur les rangs de l'ANOVA, sans condition de variance.
+
+Principe : on classe tous les bâtiments du moins au plus consommateur, puis on regarde si un groupe est concentré en haut et un autre en bas.
+Si le type ne joue pas, chaque groupe a des rangs mélangés et une moyenne de rang proche du milieu.
+Si le type joue, les laboratoires sont tous en haut et les entrepôts tous en bas.
+H mesure à quel point les rangs moyens des groupes s'écartent ; ε² = H / (n − 1) donne la part de variation expliquée par la catégorie (0 = rien, 1 = tout).
+Vos résultats (ε²) :
+
+Variable	Consommation	Émissions	Lecture
+Type de bâtiment	0,42	0,33	effet fort
+Gaz (oui/non)	0,01	0,18	ne joue pas sur la consommation, joue fortement sur les émissions
+Quartier	0,09	0,06	effet faible
+Le gaz est un point intéressant pour l'oral : il change peu la quantité d'énergie consommée, mais beaucoup le CO₂ émis.
+
+3. χ² et V de Cramér : deux catégories
+Question : deux variables catégorielles disent-elles la même chose ? On s'en sert pour repérer les redondances.
+
+Principe :
+
+on construit un tableau croisé (par exemple type de bâtiment × usage principal) ;
+le χ² compare les effectifs observés à ceux qu'on attendrait si les deux variables étaient indépendantes ; plus l'écart est grand, plus elles sont liées ;
+le V de Cramér ramène ce χ² entre 0 (aucun lien) et 1 (les deux variables disent la même chose).
+Vos résultats :
+
+Paire	V de Cramér	Lecture
+Type de bâtiment ↔ usage principal	0,90	quasi identiques, donc usage principal supprimé
+BuildingType ↔ type de bâtiment	0,47	lien moyen, les deux sont gardés
+Quartier ↔ vapeur	0,38	la vapeur est surtout distribuée en centre-ville
+Quartier ↔ type	0,27	lien faible
+Une limite à connaître : le χ² n'est fiable que si peu de cases du tableau ont un effectif attendu inférieur à 5. Avec beaucoup de catégories rares, ce n'est pas le cas ici (jusqu'à 94 % des cases). La p-value du χ² est donc approximative. Le V de Cramér reste utile pour décrire la force du lien, et c'est lui qui a guidé la décision.
+
+En une phrase pour l'oral
+« On a choisi le test selon le type de variables : Spearman, Kruskal-Wallis ou χ². Comme avec 1 600 bâtiments tout est significatif, on a fondé nos décisions sur la taille d'effet (ρ, ε², V de Cramér) et pas seulement sur la p-value. »

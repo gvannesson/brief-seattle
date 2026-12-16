@@ -41,7 +41,7 @@ Durée cible : environ 13 minutes (oral de 15 minutes maximum)
 - 3 raisons de passer en log :
   1. sinon, les quelques très gros bâtiments dominent l'apprentissage et les erreurs
   2. 2 fois plus de surface donne environ 2 fois plus d'énergie : c'est multiplicatif, et en log ça devient une droite
-  3. en log, on mesure des erreurs relatives (en %), plus justes entre un petit entrepôt et un hôpital
+  3. en log, se tromper de 10 % pèse pareil pour un petit entrepôt et pour un gros hôpital (log(a) - log(b) = log(a/b) : un écart en log est un rapport)
 - Précision : on ne cherche pas une loi normale parfaite, juste une distribution sans queue qui écrase tout
 - Technique : log sur les cibles, log1p = log(1 + x) sur les variables, pour accepter les zéros
 - Transition : "Une fois en log, l'exploration nous a appris 3 choses."
@@ -84,6 +84,7 @@ Durée cible : environ 13 minutes (oral de 15 minutes maximum)
 - ACP testée (courbe) : 29 composantes gardent 95 % de la variance
 - Mais elle dégrade tous les modèles : par exemple Ridge passe de 0,746 à 0,680
 - Elle dilue des variables qui varient peu mais prédisent beaucoup, comme le gaz (0 ou 1), donc on ne la retient pas
+- Sans ACP, le modèle reçoit directement les 66 colonnes encodées (issues des 16 variables)
 - Transition : "Voici comment on a entraîné les modèles."
 
 === Slide 8 - Méthode (45 s) ===
@@ -100,11 +101,13 @@ Durée cible : environ 13 minutes (oral de 15 minutes maximum)
 - Transition : "On a comparé 6 modèles."
 
 === Slide 9 - 6 modèles comparés (1 min) ===
+- Graphique : pour chaque modèle, R² sur l'entraînement (barre claire) et en validation (barre foncée), pour la consommation
 - Dummy = prédire toujours la moyenne, notre référence : R² ≈ 0
-- Tous les vrais modèles sont entre 0,68 et 0,75
+- En validation, tous les vrais modèles sont entre 0,71 et 0,75 (0,68 à 0,70 pour les émissions)
 - Surprise : par défaut, la régression linéaire et Ridge sont aussi bons que Random Forest et XGBoost
   - c'est logique : en log, la relation est presque linéaire (slide 5)
-- Problème des arbres : R² de 0,96 à 1,00 sur l'entraînement, mais environ 0,70 en validation
+- Problème des arbres (à droite du graphique) : R² de 0,96 à 1,00 sur l'entraînement, mais environ 0,70 en validation
+  - pour les linéaires, les deux barres sont proches (0,78 contre 0,75)
   - ils apprennent par cœur : c'est du sur-apprentissage
 - Transition : "On a donc optimisé XGBoost pour corriger ça."
 
